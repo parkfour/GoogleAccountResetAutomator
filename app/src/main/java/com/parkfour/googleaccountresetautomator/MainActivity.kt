@@ -22,19 +22,18 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -151,19 +150,6 @@ private fun rememberPermissionFixer(
 }
 
 @Composable
-private fun PermissionProblem(message: String, actionLabel: String, onFix: () -> Unit) {
-    Text(
-        text = message,
-        fontSize = 13.sp,
-        color = MaterialTheme.colorScheme.error,
-        modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
-    )
-    OutlinedButton(onClick = onFix, modifier = Modifier.fillMaxWidth()) {
-        Text(actionLabel)
-    }
-}
-
-@Composable
 fun MainScreen() {
     val context = LocalContext.current
 
@@ -218,12 +204,14 @@ fun MainScreen() {
     var expanded by remember { mutableStateOf(false) }
     var pairedDevices by remember { mutableStateOf<List<BluetoothDevice>>(emptyList()) }
 
+    // Scrolls and keeps clear of system bars and the keyboard: targetSdk 35+ draws edge to edge,
+    // and the screen outgrows a small phone at large font sizes.
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
+            .safeDrawingPadding()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 24.dp, vertical = 16.dp)
     ) {
         ReadinessCard(
             status = SetupStatus(
@@ -246,7 +234,7 @@ fun MainScreen() {
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
-                Text(text = "Primary account", fontSize = 14.sp, color = MaterialTheme.colorScheme.primary)
+                Text(text = "Primary account", style = MaterialTheme.typography.titleMedium)
                 Spacer(modifier = Modifier.height(8.dp))
 
                 val showEmailError = primaryEmailInput.isNotEmpty() && !emailValid
@@ -287,11 +275,17 @@ fun MainScreen() {
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
-                Text(text = "Car", fontSize = 14.sp, color = MaterialTheme.colorScheme.primary)
-                Text(text = savedDeviceName, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 8.dp))
+                Text(text = "Car", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    text = savedDeviceName,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = if (savedDeviceAddress == null) MaterialTheme.colorScheme.onSurfaceVariant
+                    else MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(top = 4.dp, bottom = 8.dp)
+                )
 
                 if (!bluetoothGranted) {
-                    PermissionProblem(
+                    Problem(
                         message = "Bluetooth access is needed to list your paired car and notice when it connects.",
                         actionLabel = "Allow Bluetooth access",
                         onFix = fixBluetooth
@@ -341,10 +335,19 @@ fun MainScreen() {
                         }
                     }
                 }
+                if (savedDeviceAddress != null) {
+                    TextButton(
+                        onClick = {
+                            sharedPrefs.edit().remove("TARGET_BT_NAME").remove("TARGET_BT_ADDRESS").apply()
+                            savedDeviceName = "No car picked"
+                            savedDeviceAddress = null
+                        }
+                    ) {
+                        Text("Forget car")
+                    }
+                }
             }
         }
-
-        HorizontalDivider(modifier = Modifier.padding(bottom = 32.dp))
 
         // --- SWITCH NOW ---
         val triggerBlockedReason = when {
@@ -372,11 +375,12 @@ fun MainScreen() {
                 .fillMaxWidth()
                 .height(56.dp)
         ) {
-            Text("Switch to primary account now", color = Color.White, fontSize = 16.sp)
+            Text("Switch to primary account now", color = Color.White, style = MaterialTheme.typography.titleMedium)
         }
         Text(
             text = triggerBlockedReason ?: "Also restarts Android Auto so it picks up the account.",
-            fontSize = 13.sp,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 8.dp)
         )
 

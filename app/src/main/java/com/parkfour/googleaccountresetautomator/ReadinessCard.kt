@@ -95,8 +95,9 @@ private fun readinessSummary(status: SetupStatus): String = when {
     else -> "Switches the Google app back to ${status.email} when this device docks. Pick your car below to also switch when it connects."
 }
 
+/** A problem sentence with an optional fix button under it; used in every setup card. */
 @Composable
-private fun Problem(message: String, actionLabel: String? = null, onFix: () -> Unit = {}) {
+internal fun Problem(message: String, actionLabel: String? = null, onFix: () -> Unit = {}) {
     Text(
         text = message,
         style = MaterialTheme.typography.bodyMedium,
