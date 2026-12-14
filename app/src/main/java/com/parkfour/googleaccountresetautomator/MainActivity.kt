@@ -20,6 +20,8 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import com.parkfour.googleaccountresetautomator.ui.theme.GoogleAccountResetAutomatorTheme
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -28,7 +30,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -49,6 +50,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Status/nav bar icons follow the light or dark scheme instead of the XML theme's light-only bars.
+        enableEdgeToEdge()
 
         val missingPermissions = listOfNotNull(
             Manifest.permission.BLUETOOTH_CONNECT.takeIf {
@@ -66,7 +69,7 @@ class MainActivity : ComponentActivity() {
         ContextCompat.startForegroundService(this, Intent(this, DockWatcherService::class.java))
 
         setContent {
-            MaterialTheme {
+            GoogleAccountResetAutomatorTheme {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
@@ -370,12 +373,11 @@ fun MainScreen() {
                 }
             },
             enabled = triggerBlockedReason == null,
-            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF6200EE)),
             modifier = Modifier
                 .fillMaxWidth()
                 .height(56.dp)
         ) {
-            Text("Switch to primary account now", color = Color.White, style = MaterialTheme.typography.titleMedium)
+            Text("Switch to primary account now", style = MaterialTheme.typography.titleMedium)
         }
         Text(
             text = triggerBlockedReason ?: "Also restarts Android Auto so it picks up the account.",
