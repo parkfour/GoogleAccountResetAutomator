@@ -36,8 +36,8 @@ exactly what it uses:
 
 Occasionally, after the phone has been locked for a while, Android stops the app's Accessibility
 Service without restarting it, even though it is still switched on in Settings. Switches then can't
-run: the app shows **Accessibility Service isn't running** as a notification, and **Enabled but not
-running** on its dashboard. To fix it, go to **Settings → Accessibility → Google Account Reset
+run: the app shows **Accessibility Service isn't running** as a notification, and **Not ready to
+switch** at the top of its screen. To fix it, go to **Settings → Accessibility → Google Account Reset
 Automator**, turn it off, and turn it back on.
 
 To help prevent Android from killing the background service while the phone is locked, set the

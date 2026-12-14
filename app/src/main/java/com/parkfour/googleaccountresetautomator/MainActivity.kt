@@ -12,6 +12,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
 import android.provider.Settings
 import android.text.TextUtils
 import android.util.Patterns
@@ -88,9 +89,13 @@ private fun isBluetoothGranted(context: Context): Boolean =
 private fun areNotificationsOn(context: Context): Boolean =
     NotificationManagerCompat.from(context).areNotificationsEnabled()
 
+/** "Unrestricted" battery usage in Settings is what exempts the app from battery optimization. */
+private fun isBatteryUnrestricted(context: Context): Boolean =
+    (context.getSystemService(Context.POWER_SERVICE) as PowerManager).isIgnoringBatteryOptimizations(context.packageName)
+
 fun isValidEmail(email: String): Boolean = Patterns.EMAIL_ADDRESS.matcher(email).matches()
 
-private fun openAppSettings(context: Context) {
+internal fun openAppSettings(context: Context) {
     context.startActivity(
         Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
     )
@@ -176,12 +181,15 @@ fun MainScreen() {
 
     var bluetoothGranted by remember { mutableStateOf(isBluetoothGranted(context)) }
     var notificationsOn by remember { mutableStateOf(areNotificationsOn(context)) }
+    var batteryUnrestricted by remember { mutableStateOf(isBatteryUnrestricted(context)) }
+    var savedDeviceAddress by remember { mutableStateOf(sharedPrefs.getString("TARGET_BT_ADDRESS", null)) }
 
     val refreshStatus = {
         accessibilityEnabled = isAccessibilityServiceEnabled(context)
         accessibilityRunning = AccountSwitchAccessibilityService.isRunning()
         bluetoothGranted = isBluetoothGranted(context)
         notificationsOn = areNotificationsOn(context)
+        batteryUnrestricted = isBatteryUnrestricted(context)
     }
 
     // Refresh the status when the user comes back from Settings.
@@ -217,69 +225,18 @@ fun MainScreen() {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Text(
-            text = "Automator Dashboard",
-            fontSize = 28.sp,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(bottom = 8.dp)
+        ReadinessCard(
+            status = SetupStatus(
+                accessibilityEnabled = accessibilityEnabled,
+                accessibilityRunning = accessibilityRunning,
+                emailValid = emailValid,
+                notificationsOn = notificationsOn,
+                batteryUnrestricted = batteryUnrestricted,
+                email = primaryEmailInput,
+                carName = savedDeviceAddress?.let { savedDeviceName }
+            ),
+            onFixNotifications = fixNotifications
         )
-
-        Text(
-            text = "Engine: Accessibility Service Automation",
-            fontSize = 14.sp,
-            color = Color.Gray,
-            modifier = Modifier.padding(bottom = 32.dp)
-        )
-
-        // --- ACCESSIBILITY SERVICE STATUS CARD ---
-        Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 16.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = if (accessibilityOk && notificationsOn)
-                    MaterialTheme.colorScheme.surfaceVariant
-                else
-                    MaterialTheme.colorScheme.errorContainer
-            )
-        ) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                Text(
-                    text = when {
-                        accessibilityOk -> "Accessibility Service: Enabled"
-                        accessibilityEnabled -> "Accessibility Service: Enabled but not running"
-                        else -> "Accessibility Service: Not Enabled"
-                    },
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = if (accessibilityOk) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
-                )
-                if (!accessibilityOk) {
-                    Text(
-                        text = if (accessibilityEnabled)
-                            "Android has stopped the service. Turn it off and on again in Settings to restart it."
-                        else
-                            "Required to automate switching the Google app back to your primary account. Android only lets you grant this from Settings.",
-                        fontSize = 13.sp,
-                        modifier = Modifier.padding(top = 4.dp, bottom = 8.dp)
-                    )
-                    OutlinedButton(
-                        onClick = { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("Open Accessibility Settings")
-                    }
-                }
-                if (!notificationsOn) {
-                    PermissionProblem(
-                        message = "Notifications are off, so you won't hear about a switch that fails or needs you to unlock.",
-                        actionLabel = "Turn on notifications",
-                        onFix = fixNotifications
-                    )
-                }
-            }
-        }
 
         // --- PRIMARY EMAIL CONFIGURATION CARD ---
         Card(
@@ -371,6 +328,7 @@ fun MainScreen() {
                                     text = { Text(deviceName) },
                                     onClick = {
                                         savedDeviceName = deviceName
+                                        savedDeviceAddress = deviceAddress
                                         sharedPrefs.edit()
                                             .putString("TARGET_BT_NAME", deviceName)
                                             .putString("TARGET_BT_ADDRESS", deviceAddress)
@@ -390,7 +348,7 @@ fun MainScreen() {
 
         // --- MANUALLY TRIGGER THE ACCOUNT SWITCH ---
         val triggerBlockedReason = when {
-            !accessibilityOk -> "Turn on the Accessibility Service above first."
+            !accessibilityOk -> "Fix the Accessibility Service at the top first."
             !emailValid -> "Enter your primary account's email above first."
             else -> null
         }
@@ -423,5 +381,7 @@ fun MainScreen() {
                 modifier = Modifier.padding(top = 8.dp)
             )
         }
+
+        HowItWorks()
     }
 }
