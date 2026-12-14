@@ -30,8 +30,8 @@ class AutomatorReceiver : BroadcastReceiver() {
         /** Creates (or updates) the shared alert channel and returns the manager to post on it. */
         fun alertNotificationManager(context: Context): NotificationManager {
             val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            val channel = NotificationChannel(CHANNEL_ID, "Automator Event Prompts", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "Handles immediate hardware action selections for Google accounts."
+            val channel = NotificationChannel(CHANNEL_ID, "Account switches", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "Whether a switch worked, and anything that needs you, like unlocking the phone."
                 enableLights(true)
             }
             manager.createNotificationChannel(channel)

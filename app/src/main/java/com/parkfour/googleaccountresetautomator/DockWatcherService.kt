@@ -80,15 +80,15 @@ class DockWatcherService : Service() {
 
     private fun buildNotification(): android.app.Notification {
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        val channel = NotificationChannel(CHANNEL_ID, "Dock Detection", NotificationManager.IMPORTANCE_MIN).apply {
-            description = "Keeps watching for the tablet being placed on its dock."
+        val channel = NotificationChannel(CHANNEL_ID, "Background watcher", NotificationManager.IMPORTANCE_MIN).apply {
+            description = "Keeps the app running so it notices docking and can finish a switch after you unlock."
             setShowBadge(false)
         }
         manager.createNotificationChannel(channel)
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle("Waiting for connection")
+            .setContentTitle("Watching for docking and unlock")
             .setPriority(NotificationCompat.PRIORITY_MIN)
             .setOngoing(true)
             .build()

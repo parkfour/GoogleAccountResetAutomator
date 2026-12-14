@@ -168,7 +168,7 @@ fun MainScreen() {
     val context = LocalContext.current
 
     val sharedPrefs = remember { context.getSharedPreferences("AutomatorPrefs", Context.MODE_PRIVATE) }
-    var savedDeviceName by remember { mutableStateOf(sharedPrefs.getString("TARGET_BT_NAME", "No device selected") ?: "No device selected") }
+    var savedDeviceName by remember { mutableStateOf(sharedPrefs.getString("TARGET_BT_NAME", "No car picked") ?: "No car picked") }
 
     // Primary Email Persistence State variables
     var primaryEmailInput by remember { mutableStateOf(sharedPrefs.getString("PRIMARY_EMAIL", "") ?: "") }
@@ -238,7 +238,7 @@ fun MainScreen() {
             onFixNotifications = fixNotifications
         )
 
-        // --- PRIMARY EMAIL CONFIGURATION CARD ---
+        // --- PRIMARY ACCOUNT ---
         Card(
             modifier = Modifier
                 .fillMaxWidth()
@@ -246,7 +246,7 @@ fun MainScreen() {
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
-                Text(text = "Primary Account Target Email:", fontSize = 14.sp, color = MaterialTheme.colorScheme.primary)
+                Text(text = "Primary account", fontSize = 14.sp, color = MaterialTheme.colorScheme.primary)
                 Spacer(modifier = Modifier.height(8.dp))
 
                 val showEmailError = primaryEmailInput.isNotEmpty() && !emailValid
@@ -260,7 +260,7 @@ fun MainScreen() {
                             sharedPrefs.edit().putString("PRIMARY_EMAIL", primaryEmailInput).apply()
                         }
                     },
-                    placeholder = { Text("example@gmail.com") },
+                    placeholder = { Text("you@gmail.com") },
                     singleLine = true,
                     isError = showEmailError,
                     supportingText = {
@@ -279,7 +279,7 @@ fun MainScreen() {
             }
         }
 
-        // --- BLUETOOTH SELECTOR UI ---
+        // --- CAR ---
         Card(
             modifier = Modifier
                 .fillMaxWidth()
@@ -287,7 +287,7 @@ fun MainScreen() {
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
-                Text(text = "Target Car Bluetooth:", fontSize = 14.sp, color = MaterialTheme.colorScheme.primary)
+                Text(text = "Car", fontSize = 14.sp, color = MaterialTheme.colorScheme.primary)
                 Text(text = savedDeviceName, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 8.dp))
 
                 if (!bluetoothGranted) {
@@ -304,7 +304,7 @@ fun MainScreen() {
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("Select Target Device ▼")
+                        Text(if (savedDeviceAddress == null) "Choose car" else "Change car")
                     }
 
                     DropdownMenu(
@@ -314,13 +314,13 @@ fun MainScreen() {
                     ) {
                         if (pairedDevices.isEmpty()) {
                             DropdownMenuItem(
-                                text = { Text("No paired devices found") },
+                                text = { Text("No paired Bluetooth devices. Pair your car in Bluetooth settings first.") },
                                 onClick = { expanded = false }
                             )
                         } else {
                             pairedDevices.forEach { device ->
                                 @Suppress("MissingPermission")
-                                val deviceName = device.name ?: "Unknown Device"
+                                val deviceName = device.name ?: "Unnamed device"
                                 @Suppress("MissingPermission")
                                 val deviceAddress = device.address
 
@@ -346,7 +346,7 @@ fun MainScreen() {
 
         HorizontalDivider(modifier = Modifier.padding(bottom = 32.dp))
 
-        // --- MANUALLY TRIGGER THE ACCOUNT SWITCH ---
+        // --- SWITCH NOW ---
         val triggerBlockedReason = when {
             !accessibilityOk -> "Fix the Accessibility Service at the top first."
             !emailValid -> "Enter your primary account's email above first."
@@ -360,7 +360,7 @@ fun MainScreen() {
                     restartAndroidAuto = true
                 )
                 if (started) {
-                    Toast.makeText(context, "Switching to primary account...", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, "Switching to $primaryEmailInput…", Toast.LENGTH_SHORT).show()
                 } else {
                     // Service died between the last resume check and the tap.
                     refreshStatus()
@@ -372,15 +372,13 @@ fun MainScreen() {
                 .fillMaxWidth()
                 .height(56.dp)
         ) {
-            Text("Manual Trigger", color = Color.White, fontSize = 16.sp)
+            Text("Switch to primary account now", color = Color.White, fontSize = 16.sp)
         }
-        if (triggerBlockedReason != null) {
-            Text(
-                text = triggerBlockedReason,
-                fontSize = 13.sp,
-                modifier = Modifier.padding(top = 8.dp)
-            )
-        }
+        Text(
+            text = triggerBlockedReason ?: "Also restarts Android Auto so it picks up the account.",
+            fontSize = 13.sp,
+            modifier = Modifier.padding(top = 8.dp)
+        )
 
         HowItWorks()
     }

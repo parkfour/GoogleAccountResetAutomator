@@ -64,7 +64,7 @@ fun ReadinessCard(status: SetupStatus, onFixNotifications: () -> Unit) {
                         "Android has stopped the Accessibility Service. Turn it off and on again in Settings to restart it."
                     else
                         "The Accessibility Service is off. It's what taps through the Google app's account switcher, and Android only lets you turn it on in Settings.",
-                    actionLabel = "Open Accessibility Settings",
+                    actionLabel = "Open Accessibility settings",
                     onFix = { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
                 )
             }
@@ -80,8 +80,8 @@ fun ReadinessCard(status: SetupStatus, onFixNotifications: () -> Unit) {
             }
             if (!status.batteryUnrestricted) {
                 Problem(
-                    message = "Battery usage isn't Unrestricted, so Android may stop the service while the phone is locked. In App settings, open Battery and choose Unrestricted.",
-                    actionLabel = "Open App settings",
+                    message = "Battery usage isn't Unrestricted, so Android may stop the service while the phone is locked. In app settings, open Battery and choose Unrestricted.",
+                    actionLabel = "Open app settings",
                     onFix = { openAppSettings(context) }
                 )
             }

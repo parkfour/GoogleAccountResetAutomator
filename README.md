@@ -14,7 +14,7 @@ This app switches it back for you: when your phone connects to your car's Blueto
 Google app's account switcher and picks your primary account, before you've pulled out of the
 driveway.
 
-<img src="docs/dashboard.png" alt="The app's dashboard: Accessibility Service status, primary account email, target car, and a Manual Trigger button" width="270"> <img src="docs/demo.gif" alt="Automated account switch demonstration" width="270">
+<img src="docs/dashboard.png" alt="The app's main screen: readiness status, primary account email, car, and a Switch to primary account now button" width="270"> <img src="docs/demo.gif" alt="Automated account switch demonstration" width="270">
 
 ## What it can and can't do
 
@@ -25,7 +25,7 @@ exactly what it uses:
   anything anywhere.
 - **Only the Google app's account switcher.** The Accessibility Service only listens to the Google
   app (`com.google.android.googlequicksearchbox`) and only taps through its account switcher. The
-  one exception is **Manual Trigger**, which afterwards also taps Force stop on Android Auto's App
+  one exception is **Switch to primary account now**, which afterwards also taps Force stop on Android Auto's App
   info page so Android Auto picks up the account.
 - **Stores two settings:** your primary account's email and your car's Bluetooth name and address,
   on the phone only.
