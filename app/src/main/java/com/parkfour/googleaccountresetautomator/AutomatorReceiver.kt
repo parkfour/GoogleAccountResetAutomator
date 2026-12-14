@@ -114,7 +114,8 @@ class AutomatorReceiver : BroadcastReceiver() {
         }
 
         val savedPrimaryEmail = sharedPrefs.getString("PRIMARY_EMAIL", "") ?: ""
-        if (savedPrimaryEmail.isEmpty()) {
+        // Older versions saved every keystroke, so a stored value may be half-typed.
+        if (!isValidEmail(savedPrimaryEmail)) {
             Log.e(TAG, "Auto-switch aborted: primary email not configured.")
             showNoEmailNotification(context)
             return

@@ -58,7 +58,8 @@ class MainActivity : ComponentActivity() {
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !isGranted(this, it)
             }
         )
-        if (missingPermissions.isNotEmpty()) {
+        // Only on a fresh start: rotation or a theme change would otherwise re-prompt.
+        if (savedInstanceState == null && missingPermissions.isNotEmpty()) {
             requestPermissionsLauncher.launch(missingPermissions.toTypedArray())
         }
 
@@ -95,6 +96,12 @@ private fun openAppSettings(context: Context) {
     )
 }
 
+private fun openNotificationSettings(context: Context) {
+    context.startActivity(
+        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+    )
+}
+
 /**
  * Accessibility services have no runtime-permission dialog; the only way to grant one
  * is the user flipping it on under Settings > Accessibility, so we just report status here.
@@ -119,7 +126,11 @@ private fun isAccessibilityServiceEnabled(context: Context): Boolean {
  * "don't ask again"), the request returns denied with no rationale, so fall back to app settings.
  */
 @Composable
-private fun rememberPermissionFixer(permission: String, onResult: () -> Unit): () -> Unit {
+private fun rememberPermissionFixer(
+    permission: String,
+    onResult: () -> Unit,
+    whenGranted: (Context) -> Unit = ::openAppSettings
+): () -> Unit {
     val context = LocalContext.current
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         val activity = context as? Activity
@@ -130,7 +141,8 @@ private fun rememberPermissionFixer(permission: String, onResult: () -> Unit): (
         }
         onResult()
     }
-    return { launcher.launch(permission) }
+    // Granted but still a problem (e.g. notifications switched off): the dialog can't help.
+    return { if (isGranted(context, permission)) whenGranted(context) else launcher.launch(permission) }
 }
 
 @Composable
@@ -183,12 +195,14 @@ fun MainScreen() {
     }
 
     val fixBluetooth = rememberPermissionFixer(Manifest.permission.BLUETOOTH_CONNECT, refreshStatus)
-    val notificationPermissionFixer = rememberPermissionFixer(Manifest.permission.POST_NOTIFICATIONS, refreshStatus)
+    val notificationPermissionFixer = rememberPermissionFixer(
+        Manifest.permission.POST_NOTIFICATIONS, refreshStatus, ::openNotificationSettings
+    )
     // Below 13 there's no runtime permission: notifications can only be off in app settings.
     val fixNotifications = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
         notificationPermissionFixer
     else {
-        { openAppSettings(context) }
+        { openNotificationSettings(context) }
     }
 
     val bluetoothManager = context.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager
@@ -283,7 +297,11 @@ fun MainScreen() {
                     value = primaryEmailInput,
                     onValueChange = { newValue ->
                         primaryEmailInput = newValue.trim()
-                        sharedPrefs.edit().putString("PRIMARY_EMAIL", primaryEmailInput).apply()
+                        // Only complete addresses reach the background trigger; a half-typed
+                        // edit keeps the last good one.
+                        if (isValidEmail(primaryEmailInput)) {
+                            sharedPrefs.edit().putString("PRIMARY_EMAIL", primaryEmailInput).apply()
+                        }
                     },
                     placeholder = { Text("example@gmail.com") },
                     singleLine = true,
