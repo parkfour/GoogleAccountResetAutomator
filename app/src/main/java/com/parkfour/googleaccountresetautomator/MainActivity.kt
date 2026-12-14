@@ -1,6 +1,7 @@
 package com.parkfour.googleaccountresetautomator
 
 import android.Manifest
+import android.app.Activity
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
@@ -8,14 +9,19 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.text.TextUtils
+import android.util.Patterns
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -23,42 +29,35 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.app.ActivityCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 
 class MainActivity : ComponentActivity() {
 
+    // First-run ask only; the screen shows each permission's state inline and offers a fix.
     private val requestPermissionsLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
-    ) { results: Map<String, Boolean> ->
-        if (results[Manifest.permission.BLUETOOTH_CONNECT] == false) {
-            Toast.makeText(this, "Bluetooth permission required to select car.", Toast.LENGTH_LONG).show()
-        }
-        if (results[Manifest.permission.POST_NOTIFICATIONS] == false) {
-            Toast.makeText(this, "Notification permission required to see switch prompts.", Toast.LENGTH_LONG).show()
-        }
-    }
+    ) { }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        val missingPermissions = mutableListOf<String>()
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S &&
-            ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT)
-                != PackageManager.PERMISSION_GRANTED
-        ) {
-            missingPermissions += Manifest.permission.BLUETOOTH_CONNECT
-        }
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU &&
-            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
-                != PackageManager.PERMISSION_GRANTED
-        ) {
-            missingPermissions += Manifest.permission.POST_NOTIFICATIONS
-        }
+        val missingPermissions = listOfNotNull(
+            Manifest.permission.BLUETOOTH_CONNECT.takeIf {
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !isGranted(this, it)
+            },
+            Manifest.permission.POST_NOTIFICATIONS.takeIf {
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !isGranted(this, it)
+            }
+        )
         if (missingPermissions.isNotEmpty()) {
             requestPermissionsLauncher.launch(missingPermissions.toTypedArray())
         }
@@ -76,6 +75,24 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+}
+
+private fun isGranted(context: Context, permission: String): Boolean =
+    ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
+
+private fun isBluetoothGranted(context: Context): Boolean =
+    Build.VERSION.SDK_INT < Build.VERSION_CODES.S || isGranted(context, Manifest.permission.BLUETOOTH_CONNECT)
+
+/** Covers both the runtime permission (13+) and the user switching the app's notifications off. */
+private fun areNotificationsOn(context: Context): Boolean =
+    NotificationManagerCompat.from(context).areNotificationsEnabled()
+
+fun isValidEmail(email: String): Boolean = Patterns.EMAIL_ADDRESS.matcher(email).matches()
+
+private fun openAppSettings(context: Context) {
+    context.startActivity(
+        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
+    )
 }
 
 /**
@@ -97,6 +114,38 @@ private fun isAccessibilityServiceEnabled(context: Context): Boolean {
     return false
 }
 
+/**
+ * Asks for [permission] again; once Android has stopped showing the dialog (denied twice, or
+ * "don't ask again"), the request returns denied with no rationale, so fall back to app settings.
+ */
+@Composable
+private fun rememberPermissionFixer(permission: String, onResult: () -> Unit): () -> Unit {
+    val context = LocalContext.current
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val activity = context as? Activity
+        if (!granted && activity != null &&
+            !ActivityCompat.shouldShowRequestPermissionRationale(activity, permission)
+        ) {
+            openAppSettings(context)
+        }
+        onResult()
+    }
+    return { launcher.launch(permission) }
+}
+
+@Composable
+private fun PermissionProblem(message: String, actionLabel: String, onFix: () -> Unit) {
+    Text(
+        text = message,
+        fontSize = 13.sp,
+        color = MaterialTheme.colorScheme.error,
+        modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
+    )
+    OutlinedButton(onClick = onFix, modifier = Modifier.fillMaxWidth()) {
+        Text(actionLabel)
+    }
+}
+
 @Composable
 fun MainScreen() {
     val context = LocalContext.current
@@ -106,23 +155,40 @@ fun MainScreen() {
 
     // Primary Email Persistence State variables
     var primaryEmailInput by remember { mutableStateOf(sharedPrefs.getString("PRIMARY_EMAIL", "") ?: "") }
+    val emailValid = isValidEmail(primaryEmailInput)
 
     var accessibilityEnabled by remember { mutableStateOf(isAccessibilityServiceEnabled(context)) }
     // Switched on in Settings isn't enough: Android can stop the service and not restart it.
     var accessibilityRunning by remember { mutableStateOf(AccountSwitchAccessibilityService.isRunning()) }
     val accessibilityOk = accessibilityEnabled && accessibilityRunning
 
-    // Refresh the status when the user comes back from Settings > Accessibility.
+    var bluetoothGranted by remember { mutableStateOf(isBluetoothGranted(context)) }
+    var notificationsOn by remember { mutableStateOf(areNotificationsOn(context)) }
+
+    val refreshStatus = {
+        accessibilityEnabled = isAccessibilityServiceEnabled(context)
+        accessibilityRunning = AccountSwitchAccessibilityService.isRunning()
+        bluetoothGranted = isBluetoothGranted(context)
+        notificationsOn = areNotificationsOn(context)
+    }
+
+    // Refresh the status when the user comes back from Settings.
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                accessibilityEnabled = isAccessibilityServiceEnabled(context)
-                accessibilityRunning = AccountSwitchAccessibilityService.isRunning()
-            }
+            if (event == Lifecycle.Event.ON_RESUME) refreshStatus()
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val fixBluetooth = rememberPermissionFixer(Manifest.permission.BLUETOOTH_CONNECT, refreshStatus)
+    val notificationPermissionFixer = rememberPermissionFixer(Manifest.permission.POST_NOTIFICATIONS, refreshStatus)
+    // Below 13 there's no runtime permission: notifications can only be off in app settings.
+    val fixNotifications = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
+        notificationPermissionFixer
+    else {
+        { openAppSettings(context) }
     }
 
     val bluetoothManager = context.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager
@@ -158,7 +224,7 @@ fun MainScreen() {
                 .fillMaxWidth()
                 .padding(bottom = 16.dp),
             colors = CardDefaults.cardColors(
-                containerColor = if (accessibilityOk)
+                containerColor = if (accessibilityOk && notificationsOn)
                     MaterialTheme.colorScheme.surfaceVariant
                 else
                     MaterialTheme.colorScheme.errorContainer
@@ -191,6 +257,13 @@ fun MainScreen() {
                         Text("Open Accessibility Settings")
                     }
                 }
+                if (!notificationsOn) {
+                    PermissionProblem(
+                        message = "Notifications are off, so you won't hear about a switch that fails or needs you to unlock.",
+                        actionLabel = "Turn on notifications",
+                        onFix = fixNotifications
+                    )
+                }
             }
         }
 
@@ -205,14 +278,27 @@ fun MainScreen() {
                 Text(text = "Primary Account Target Email:", fontSize = 14.sp, color = MaterialTheme.colorScheme.primary)
                 Spacer(modifier = Modifier.height(8.dp))
 
+                val showEmailError = primaryEmailInput.isNotEmpty() && !emailValid
                 OutlinedTextField(
                     value = primaryEmailInput,
                     onValueChange = { newValue ->
-                        primaryEmailInput = newValue
-                        sharedPrefs.edit().putString("PRIMARY_EMAIL", newValue).apply()
+                        primaryEmailInput = newValue.trim()
+                        sharedPrefs.edit().putString("PRIMARY_EMAIL", primaryEmailInput).apply()
                     },
                     placeholder = { Text("example@gmail.com") },
                     singleLine = true,
+                    isError = showEmailError,
+                    supportingText = {
+                        when {
+                            showEmailError -> Text("That isn't a complete email address yet.")
+                            emailValid -> Text("Saved. It must match the account exactly as the Google app lists it.")
+                        }
+                    },
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Email,
+                        autoCorrectEnabled = false,
+                        imeAction = ImeAction.Done
+                    ),
                     modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -229,15 +315,17 @@ fun MainScreen() {
                 Text(text = "Target Car Bluetooth:", fontSize = 14.sp, color = MaterialTheme.colorScheme.primary)
                 Text(text = savedDeviceName, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 8.dp))
 
-                Box {
+                if (!bluetoothGranted) {
+                    PermissionProblem(
+                        message = "Bluetooth access is needed to list your paired car and notice when it connects.",
+                        actionLabel = "Allow Bluetooth access",
+                        onFix = fixBluetooth
+                    )
+                } else Box {
                     OutlinedButton(
                         onClick = {
-                            if (ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED || android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S) {
-                                pairedDevices = bluetoothAdapter?.bondedDevices?.toList() ?: emptyList()
-                                expanded = true
-                            } else {
-                                Toast.makeText(context, "Missing Bluetooth Permissions", Toast.LENGTH_SHORT).show()
-                            }
+                            pairedDevices = bluetoothAdapter?.bondedDevices?.toList() ?: emptyList()
+                            expanded = true
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -282,14 +370,14 @@ fun MainScreen() {
 
         HorizontalDivider(modifier = Modifier.padding(bottom = 32.dp))
 
-        // --- DEBUG: MANUALLY TRIGGER THE ACCOUNT SWITCH ---
+        // --- MANUALLY TRIGGER THE ACCOUNT SWITCH ---
+        val triggerBlockedReason = when {
+            !accessibilityOk -> "Turn on the Accessibility Service above first."
+            !emailValid -> "Enter your primary account's email above first."
+            else -> null
+        }
         Button(
             onClick = {
-                if (primaryEmailInput.isEmpty()) {
-                    Toast.makeText(context, "Please set a target email first", Toast.LENGTH_SHORT).show()
-                    return@Button
-                }
-
                 val started = AccountSwitchAccessibilityService.switchToPrimaryAccount(
                     context,
                     primaryEmailInput,
@@ -298,15 +386,24 @@ fun MainScreen() {
                 if (started) {
                     Toast.makeText(context, "Switching to primary account...", Toast.LENGTH_SHORT).show()
                 } else {
-                    Toast.makeText(context, "Accessibility Service isn't running. Check its status above.", Toast.LENGTH_LONG).show()
+                    // Service died between the last resume check and the tap.
+                    refreshStatus()
                 }
             },
+            enabled = triggerBlockedReason == null,
             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF6200EE)),
             modifier = Modifier
                 .fillMaxWidth()
                 .height(56.dp)
         ) {
             Text("Manual Trigger", color = Color.White, fontSize = 16.sp)
+        }
+        if (triggerBlockedReason != null) {
+            Text(
+                text = triggerBlockedReason,
+                fontSize = 13.sp,
+                modifier = Modifier.padding(top = 8.dp)
+            )
         }
     }
 }

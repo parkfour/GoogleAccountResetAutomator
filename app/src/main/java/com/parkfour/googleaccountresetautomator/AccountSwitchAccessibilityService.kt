@@ -3,7 +3,6 @@ package com.parkfour.googleaccountresetautomator
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.app.KeyguardManager
-import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
@@ -122,14 +121,7 @@ class AccountSwitchAccessibilityService : AccessibilityService() {
                 "GoogleAccountResetAutomator:UnlockPrompt"
             ).acquire(5000L)
 
-            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            val channel = NotificationChannel(
-                AutomatorReceiver.CHANNEL_ID, "Automator Event Prompts", NotificationManager.IMPORTANCE_HIGH
-            ).apply {
-                description = "Handles immediate hardware action selections for Google accounts."
-                enableLights(true)
-            }
-            manager.createNotificationChannel(channel)
+            val manager = AutomatorReceiver.alertNotificationManager(context)
 
             val notification = NotificationCompat.Builder(context, AutomatorReceiver.CHANNEL_ID)
                 .setSmallIcon(R.mipmap.ic_launcher)
@@ -333,16 +325,7 @@ class AccountSwitchAccessibilityService : AccessibilityService() {
 
     /** Reuses AutomatorReceiver's channel so both trigger and result notifications land together. */
     private fun showResultNotification(success: Boolean, contentTitle: String? = null, contentText: String? = null) {
-        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        val channel = NotificationChannel(
-            AutomatorReceiver.CHANNEL_ID,
-            "Automator Event Prompts",
-            NotificationManager.IMPORTANCE_HIGH
-        ).apply {
-            description = "Handles immediate hardware action selections for Google accounts."
-            enableLights(true)
-        }
-        manager.createNotificationChannel(channel)
+        val manager = AutomatorReceiver.alertNotificationManager(this)
 
         val notification = NotificationCompat.Builder(this, AutomatorReceiver.CHANNEL_ID)
             .setSmallIcon(R.mipmap.ic_launcher)
