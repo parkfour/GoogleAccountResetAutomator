@@ -52,10 +52,12 @@ primary account. The switch is driven by an `AccessibilityService` that taps
 through the Google app's own account-switcher UI — no root, no ADB pairing, and no clearing of app data.
 
 ### Core Architecture
-- **`MainActivity.kt`**: Compose-based frontend to handle runtime Bluetooth permissions, configure the
-  target vehicle and primary account email via `SharedPreferences`, show whether the Accessibility
-  Service is enabled (with a link to Settings, since Android has no runtime prompt for it), and provide
-  manual diagnostic execution.
+- **`MainActivity.kt`**: Compose-based setup screen. It configures the primary account email and
+  target car via `SharedPreferences`, and offers **Switch to primary account now**.
+- **`ReadinessCard.kt`**: The **Ready** / **Not ready to switch** card at the top of the screen. It
+  lists each setup problem (Accessibility Service off or stopped, missing email, notifications off,
+  battery restricted) with a button that opens the right settings page, plus a short How it works
+  section.
 - **`AutomatorReceiver.kt`**: A manifest-registered broadcast receiver listening for
   `BluetoothDevice.ACTION_ACL_CONNECTED` and `Intent.ACTION_DOCK_EVENT`. It matches the connected device
   by Bluetooth MAC address against the saved target car, then starts the switch (or, if the
@@ -98,3 +100,6 @@ After installing the app:
    no in-app permission dialog for this, it must be granted manually.
 3. Set the app's battery usage to **Unrestricted** under **Settings → Apps → Google Account Reset Automator → Battery**
    so OEM task killers don't stop the Accessibility Service in the background.
+
+The card at the top of the app says **Ready** once everything is set, and points at whatever is
+still missing if not.
